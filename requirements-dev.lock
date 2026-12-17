@@ -49,9 +49,9 @@ lightgbm==4.7.0
 mako==1.4.3
 markupsafe==3.0.3
 matplotlib==3.11.2
-mlflow==3.17.2
-mlflow-skinny==3.17.2
-mlflow-tracing==3.17.2
+mlflow==3.18.2
+mlflow-skinny==3.18.2
+mlflow-tracing==3.18.2
 multidict==6.9.1
 narwhals==2.26.0
 numpy==2.5.3
@@ -79,6 +79,7 @@ pytest==9.1.1
 pytest-cov==7.1.0
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.3
+python-multipart==0.0.36
 pyyaml==6.0.3
 requests==2.34.2
 ruff==0.16.9
