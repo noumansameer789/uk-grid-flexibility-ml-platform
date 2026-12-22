@@ -45,6 +45,8 @@ At 17:03 the request that version 1.1.0 makes, `/intensity/2026-12-08T17:30Z/202
 
 In `public-demo/` with Node 22 and pnpm 11.25.0: `pnpm install --frozen-lockfile`, `pnpm exec tsc --noEmit`, `node --experimental-strip-types --test tests/grid.test.ts` and `pnpm build`. All eight tests passed: the five existing tests unchanged and three new ones for complete history, one replaced day and failure below seven measured days. The page component was rendered under jsdom with a plan computed from the history above. It showed "NESO’s history has gaps: 48 of 48 half-hours use an older measured day in place of a missing one. The oldest value used is 11 days old." It showed no note when `fallback_slots` was zero. The page was not viewed in a browser.
 
+On the pull request, run 51 of "Tests and container" passed `public-demo` and `infrastructure`. In `test`, install, Ruff and pytest passed, and the job stopped at the dependency audit for the reason recorded in [the audit record of the same day](../dependency-audit-2026-12-22/README.md).
+
 ## Open
 
 The site has not been republished. It still runs version 1.0.0, and the scheduled health check keeps failing until the site returns a forecast. The 14-day rule has not been scored against outcomes.
