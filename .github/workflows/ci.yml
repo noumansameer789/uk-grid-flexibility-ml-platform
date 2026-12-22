@@ -23,7 +23,15 @@ jobs:
       - run: ruff check src tests scripts && ruff format --check src tests scripts
       - run: pytest --cov=gridflex --cov-report=term-missing --cov-report=xml
       - name: Audit pinned Python dependency closure
-        run: pip install pip-audit==2.10.1 && pip-audit -r requirements-dev.lock --no-deps --disable-pip
+        # No patched release exists for two advisories. The exception is recorded in
+        # docs/evidence/dependency-audit-2026-12-22/README.md and lapses after 31 January 2027.
+        run: |
+          if [ "$(date -u +%Y%m%d)" -gt 20270131 ]; then
+            echo "::error::The dependency audit exception of 22 December 2026 has lapsed. See docs/evidence/dependency-audit-2026-12-22/README.md."
+            exit 1
+          fi
+          pip install pip-audit==2.10.1
+          pip-audit -r requirements-dev.lock --no-deps --disable-pip --ignore-vuln CVE-2026-92786 --ignore-vuln CVE-2026-137940
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"

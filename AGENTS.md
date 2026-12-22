@@ -9,7 +9,7 @@ Follow [ci.yml](.github/workflows/ci.yml) for the pinned action revisions and co
 | Area | Commands from the repository root unless indicated |
 |---|---|
 | Python 3.12 | Install `requirements-dev.lock` and the project with `pip install --no-deps -e .`. Run `ruff check src tests scripts`, `ruff format --check src tests scripts`, and `pytest --cov=gridflex --cov-report=term-missing --cov-report=xml`. |
-| Dependency audits | Use `pip-audit==2.10.1` and run `pip-audit -r requirements-dev.lock --no-deps --disable-pip`. With Node 22, run `npm ci --ignore-scripts` and `npm audit --audit-level=high`. |
+| Dependency audits | Use `pip-audit==2.10.1` and run `pip-audit -r requirements-dev.lock --no-deps --disable-pip --ignore-vuln CVE-2026-92786 --ignore-vuln CVE-2026-137940`. Those two advisories have no patched release. The exception is the owner's decision, is recorded in `docs/evidence/dependency-audit-2026-12-22/README.md` and lapses after 31 January 2027. Add no other exception. With Node 22, run `npm ci --ignore-scripts` and `npm audit --audit-level=high`. |
 | FastAPI container | Run `docker build -t gridflex:test .`, start the container on port 8000, check readiness, the 48-slot replay and the default schedule. Run `npm run test:ui` against it. |
 | Terraform | In `infra/terraform/`, use Terraform 1.13.3 for `terraform init -backend=false`, `terraform fmt -check` and `terraform validate`. |
 | Cloudflare demo | In `public-demo/` with Node 22 and pnpm 11.25.0, run `pnpm install --frozen-lockfile`, `pnpm exec tsc --noEmit`, `node --experimental-strip-types --test tests/grid.test.ts` and `pnpm build`. |
