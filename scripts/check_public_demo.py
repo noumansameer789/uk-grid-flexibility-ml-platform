@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-BASE = "https://nouman-gridflex-gb.nimblepeony1.chatgpt.site"
+BASE = "https://nouman-gridflex-gb.noumansameer987.chatgpt.site"
 out = Path("reports/public-probe")
 out.mkdir(parents=True, exist_ok=True)
 for endpoint in ["health", "forecast"]:
