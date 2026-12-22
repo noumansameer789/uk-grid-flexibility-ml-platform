@@ -50,6 +50,7 @@ On the pull request, run 51 of "Tests and container" passed `public-demo` and `i
 ## Open
 
 The site has not been republished. It still runs version 1.0.0, and the scheduled health check keeps failing until the site returns a forecast. The 14-day rule has not been scored against outcomes.
+
 ## Republication addendum
 
 Added by Claude (Anthropic) later on 22 December 2026. Times are UTC. This supersedes the first two sentences under "Open" above. The health check's requests and assertions were not changed; the address it probes was.
