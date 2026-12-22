@@ -50,3 +50,27 @@ On the pull request, run 51 of "Tests and container" passed `public-demo` and `i
 ## Open
 
 The site has not been republished. It still runs version 1.0.0, and the scheduled health check keeps failing until the site returns a forecast. The 14-day rule has not been scored against outcomes.
+## Republication addendum
+
+Added by Claude (Anthropic) later on 22 December 2026. Times are UTC. This supersedes the first two sentences under "Open" above. The health check's requests and assertions were not changed; the address it probes was.
+
+The owner republished the site from his ChatGPT session on a Windows PC. That session reported the following, which Claude did not observe. The source was `public-demo/` at `main` commit `87904ab`. `pnpm install --frozen-lockfile` failed with `ERR_PNPM_EPERM` because Windows refused a dependency symlink. `pnpm install --frozen-lockfile --config.node-linker=hoisted` then passed, and so did the type check, the eight tests, the build and the deployment. No source or lock file was edited. The site's address changed: the former address, `https://nouman-gridflex-gb.nimblepeony1.chatgpt.site`, now redirects to `https://nouman-gridflex-gb.noumansameer987.chatgpt.site`.
+
+Before the owner used the flat layout, Claude ran it on a clean copy of `87904ab` in a Linux sandbox with pnpm 11.25.0 and Node 22. The install left no symlink outside `.bin` folders and changed no tracked file. `pnpm exec tsc --noEmit`, the eight tests and `pnpm build` passed. The built Worker, started with `pnpm start`, answered `GET /api/health` with `version: 1.1.0`.
+
+Observed by Claude after the republication:
+
+| Check | Result |
+|---|---|
+| The former address opened in a browser at 20:33 | redirected to the new address, path kept |
+| `GET /api/health` | `status: ok`, `version: 1.1.0` |
+| `GET /api/forecast`, fetched by the site at 20:33:42 | origin 21:00, 48 slots, `model: seven_day_mean`, `lookback_days` 14, `fallback_slots` 48, `oldest_observation_days` 12, 84.3 to 163.0 gCO2/kWh |
+| The same forecast recomputed with `forecastFromRows` at `87904ab` from NESO history requested separately at 20:35 | the same timestamp and value in all 48 slots |
+| The page in a browser | chart and plan shown: 1.39 kg planned against 1.66 kg immediate, 16.3% lower, 16.00 kWh from the grid. Note shown: "NESO’s history has gaps: 48 of 48 half-hours use an older measured day in place of a missing one. The oldest value used is 12 days old." |
+| Health check [run 175](https://github.com/noumansameer789/uk-grid-flexibility-ml-platform/actions/runs/51163323207), started by hand at 20:34 on `main`, which probed the former address | failed. Both `GET` checks passed. The `POST` to `/api/schedule` received HTTP 307, and Python's `urllib` does not resend a `POST` after a 307 |
+| The health check's requests and assertions repeated in a browser against the new address at 20:38 | all held: health `ok`; 48 slots issued for 21:00; 14.4 kWh delivered with at most 3.6 kWh per half-hour; 1.386 kg planned against 1.657 kg immediate; HTTP 422 for the infeasible request |
+| Health check [run 176](https://github.com/noumansameer789/uk-grid-flexibility-ml-platform/actions/runs/51165312762), started by hand at 20:44 on the branch where `BASE` in `scripts/check_public_demo.py` is the new address | passed |
+
+`README.md` and `docs/PUBLIC_DEMO.md` now give the new address. `reports/public-deployment.json` and the earlier dated entries keep the former address as written.
+
+Still open: the 14-day rule has not been scored against outcomes, and the former address answers with a temporary redirect.
