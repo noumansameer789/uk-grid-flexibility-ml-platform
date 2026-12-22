@@ -1,7 +1,8 @@
 export type Slot = {timestamp:string; carbon:number};
-export type Forecast = {issued_at:string; fetched_at:string; source:string; model:string; observation_cutoff:string; slots:Slot[]};
+export type Forecast = {issued_at:string; fetched_at:string; source:string; model:string; observation_cutoff:string; lookback_days:number; fallback_slots:number; oldest_observation_days:number; slots:Slot[]};
 export const SOURCE = 'https://api.carbonintensity.org.uk';
 const HALF = 1_800_000, DAY = 86_400_000;
+export const LOOKBACK_DAYS = 14;
 export function forecastFromRows(rows:unknown, origin:number, fetched:number):Forecast {
   if(!Array.isArray(rows) || origin % HALF !== 0) throw new Error('Invalid source response or origin');
   const values = new Map<number,number>();
@@ -13,23 +14,31 @@ export function forecastFromRows(rows:unknown, origin:number, fetched:number):Fo
     values.set(t,n);
   }
   const cutoff=origin-2*3_600_000-HALF;
+  let fallback=0, oldest=0;
   const slots=Array.from({length:48},(_,i)=>{
     const target=origin+i*HALF, history:number[]=[];
-    for(let d=1;d<=8;d++) {
+    let first=0, last=0;
+    // Seven most recent eligible measured days at this half-hour. A missing day is replaced by the next older one.
+    for(let d=1;d<=LOOKBACK_DAYS && history.length<7;d++) {
       const past=target-d*DAY;
-      if(past<=cutoff && values.has(past) && history.length<7) history.push(values.get(past)!);
+      if(past>cutoff) continue;
+      if(!first) first=d;
+      if(values.has(past)) {history.push(values.get(past)!);last=d;}
     }
-    if(history.length!==7) throw new Error('Seven complete eligible days are required. Live source has gaps.');
+    if(history.length!==7) throw new Error('Seven measured days within the look-back are required. Live source has gaps.');
+    if(last>first+6) fallback++;
+    oldest=Math.max(oldest,last);
     return {timestamp:new Date(target).toISOString(),carbon:history.reduce((a,b)=>a+b,0)/7};
   });
   return {issued_at:new Date(origin).toISOString(),fetched_at:new Date(fetched).toISOString(),source:SOURCE,
-    model:'seven_day_mean',observation_cutoff:new Date(cutoff).toISOString(),slots};
+    model:'seven_day_mean',observation_cutoff:new Date(cutoff).toISOString(),
+    lookback_days:LOOKBACK_DAYS,fallback_slots:fallback,oldest_observation_days:oldest,slots};
 }
 let memo:{at:number; origin:number; data:Forecast}|undefined;
 export async function liveForecast():Promise<Forecast> {
   const now=Date.now(),origin=(Math.floor(now/HALF)+1)*HALF;
   if(memo && memo.origin===origin && now-memo.at<300_000) return memo.data;
-  const start=new Date(origin-9*DAY).toISOString().slice(0,16)+'Z';
+  const start=new Date(origin-LOOKBACK_DAYS*DAY).toISOString().slice(0,16)+'Z';
   const end=new Date(origin-2*3_600_000).toISOString().slice(0,16)+'Z';
   const response=await fetch(`${SOURCE}/intensity/${start}/${end}`,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15_000)});
   if(!response.ok) throw new Error(`Live data source returned HTTP ${response.status}`);
