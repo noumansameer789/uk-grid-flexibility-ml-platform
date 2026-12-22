@@ -1,5 +1,11 @@
 # Verification record
 
+## 22 December 2026 update
+
+Version 1.1.0 of the public demo was merged at `87904ab` and published by the owner that evening. It returned a 48-slot forecast through the gaps in NESO's history that had kept version 1.0.0 unavailable at almost every origin since 13 December. The site's address is now https://nouman-gridflex-gb.noumansameer987.chatgpt.site, and the address in the 12 October entry redirects to it. The health probe now uses the new address, with its assertions unchanged, because its `POST` request received HTTP 307 from the old one. The 14-day look-back has not been scored against outcomes. [Demo record](evidence/public-demo-2026-12-22/README.md)
+
+The dependency audit was repaired the same day. Two advisories without a patched release are ignored by the owner's decision until 31 January 2027. The audit step fails after that date until the exception is reviewed. [Audit record](evidence/dependency-audit-2026-12-22/README.md)
+
 ## 27 November 2026 update
 
 Azure Cost analysis showed under £0.01 for November 2026, all of it against `gridflex-rg`, the resource group of the 24 November run. The gate 5 screenshot from that run is now in the repository. The Power BI PDF export was added the same day. [Azure follow-up](evidence/azure-followup-2026-11-27/README.md) · [Desktop record](evidence/powerbi-desktop-2026-11-25/README.md#27-november-addendum-the-pdf-export)
