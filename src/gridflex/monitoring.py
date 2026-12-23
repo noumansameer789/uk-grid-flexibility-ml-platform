@@ -4,12 +4,29 @@ import numpy as np
 import pandas as pd
 
 
-def maintenance_exit_code(report: dict, *, advisory_model_alerts: bool = False) -> int:
-    """Separate a completed collection run from a model-quality warning.
+def source_completeness(gaps: list[dict], start, end) -> dict:
+    """Half hours the carbon source did not hold in the collection window."""
+    missing = sum(gap["intervals"] for gap in gaps)
+    return {
+        "status": "alert" if missing else "ok",
+        "window_start": start.isoformat(),
+        "window_end": end.isoformat(),
+        "requested_intervals": int((end - start) / pd.Timedelta(minutes=30)),
+        "missing_intervals": missing,
+        "gaps": gaps,
+        "note": "A half hour is a source gap only when two requests both omit it. A null actual is not a gap.",
+    }
+
+
+def maintenance_exit_code(
+    report: dict, *, advisory_model_alerts: bool = False, advisory_source_gaps: bool = False
+) -> int:
+    """Separate a completed collection run from a model-quality or source-gap warning.
 
     The CLI remains strict by default. The scheduled portfolio collector opts
-    into advisory model alerts, while source, schema, storage and freshness
-    failures remain fatal. Unknown statuses fail closed.
+    into advisory model alerts and advisory source gaps, while freshness,
+    forecast issuance, weather, schema and storage failures remain fatal.
+    Unknown statuses fail closed.
     """
     operational = ("data_freshness", "forecast_issuance", "weather_ingestion")
     if any(report[name]["status"] != "ok" for name in operational):
@@ -18,9 +35,17 @@ def maintenance_exit_code(report: dict, *, advisory_model_alerts: bool = False) 
     allowed = {"ok", "alert", "insufficient_data"}
     if report["status"] not in allowed or any(state not in allowed for state in model_states):
         return 2
+    # A report written before the source-gap option has no completeness block.
+    gap_state = report.get("source_completeness", {"status": "ok"})["status"]
+    if gap_state not in {"ok", "alert"}:
+        return 2
+    if gap_state == "alert" and not advisory_source_gaps:
+        return 2
     if "alert" in model_states:
         return 0 if advisory_model_alerts else 2
-    # Never suppress an aggregate alert that has no recognised model cause.
+    if gap_state == "alert":
+        return 0
+    # Never suppress an aggregate alert that has no recognised cause.
     return 2 if report["status"] == "alert" else 0
 
 
@@ -35,8 +60,33 @@ def maintenance_summary(report: dict) -> str:
         "| Check | Status |",
         "| --- | --- |",
     ]
-    for name in ("data_freshness", "forecast_issuance", "weather_ingestion", "drift", "performance"):
+    names = ["data_freshness", "forecast_issuance", "weather_ingestion", "drift", "performance"]
+    completeness = report.get("source_completeness")
+    if completeness:
+        names.insert(3, "source_completeness")
+    for name in names:
         lines.append(f"| {name.replace('_', ' ')} | {report[name]['status']} |")
+    if completeness and completeness["missing_intervals"]:
+        lines.extend(
+            [
+                "",
+                f"The source held no rows for **{completeness['missing_intervals']} of "
+                f"{completeness['requested_intervals']} half hours** in the collection window:",
+                "",
+                *[
+                    f"- {gap['start']} to {gap['end']} ({gap['intervals']} half hours)"
+                    for gap in completeness["gaps"]
+                ],
+                "",
+                "Each gap was absent from two requests. Collection continued, and the model issues "
+                "a forecast only when the history it needs is present.",
+            ]
+        )
+    issuance_error = report["forecast_issuance"].get("error")
+    if issuance_error:
+        lines.extend(
+            ["", f"No forecast was issued: {issuance_error['error_type']}: {issuance_error['detail']}"]
+        )
     performance = report["performance"]
     if "coverage" in performance:
         lines.extend(
