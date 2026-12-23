@@ -102,6 +102,21 @@ def parse_weather(payload: dict, location: str) -> pd.DataFrame:
         raise DataQualityError(f"Invalid Open-Meteo schema: {exc}") from exc
 
 
+def interval_gaps(absent: pd.DatetimeIndex) -> list[dict]:
+    """Group absent half hours into contiguous spans, each with an exclusive end."""
+    step = pd.Timedelta(minutes=30)
+    spans: list[list[pd.Timestamp]] = []
+    for stamp in absent:
+        if spans and stamp == spans[-1][1]:
+            spans[-1][1] = stamp + step
+        else:
+            spans.append([stamp, stamp + step])
+    return [
+        {"start": first.isoformat(), "end": last.isoformat(), "intervals": int((last - first) / step)}
+        for first, last in spans
+    ]
+
+
 def snapshot(root: Path, source: str, payload: dict, request: dict) -> str:
     """Content addressing makes retries idempotent without overwriting raw evidence."""
     body = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -156,28 +171,60 @@ class Sources:
         raise SourceUnavailable(f"Source request failed: {url.split('?')[0]}") from last
 
     def carbon(self, start, end, save: bool = True) -> pd.DataFrame:
+        """Every half hour in the range, or a failure. This is the default everywhere."""
+        return self._carbon_rows(start, end, save, tolerate_gaps=False)[0]
+
+    def carbon_with_gaps(self, start, end, save: bool = True) -> tuple[pd.DataFrame, list[dict]]:
+        """The rows the source holds, and the half hours it does not hold.
+
+        Only the scheduled collector opts in, so that a gap in the source's own history is recorded
+        instead of stopping collection. A request with absent half hours is followed by one narrower
+        request, from the first absent half hour to the last. Rows the second response adds are kept,
+        which repairs a truncated first response. A half hour counts as a gap only when both
+        responses omit it. Malformed, duplicated and empty responses fail as before.
+        """
+        return self._carbon_rows(start, end, save, tolerate_gaps=True)
+
+    def _carbon_request(self, start, stop, save: bool, may_be_empty: bool = False) -> pd.DataFrame | None:
+        url = f"{self.settings.carbon_url}/intensity/{api_time(start)}/{api_time(stop)}"
+        payload = self.get(url)
+        # Only the narrower repeat may come back empty: that is how the source answers inside a gap.
+        frame = None if may_be_empty and payload.get("data") == [] else parse_carbon(payload)
+        if save:
+            snapshot(self.settings.data_dir, "neso", payload, {"url": url})
+        return frame
+
+    def _carbon_rows(self, start, end, save: bool, tolerate_gaps: bool) -> tuple[pd.DataFrame, list[dict]]:
         start, end = utc(start), utc(end)
         if start != start.floor("30min") or end != end.floor("30min"):
             raise ValueError("Carbon request boundaries must align to half hours")
         if end <= start or end - start > pd.Timedelta(days=730):
             raise ValueError("Request between 1 interval and 730 days")
+        step = pd.Timedelta(minutes=30)
         frames = []
         cursor = start
         while cursor < end:
             stop = min(cursor + pd.Timedelta(days=14), end)
-            url = f"{self.settings.carbon_url}/intensity/{api_time(cursor)}/{api_time(stop)}"
-            payload = self.get(url)
-            frame = parse_carbon(payload)
-            if save:
-                snapshot(self.settings.data_dir, "neso", payload, {"url": url})
+            frame = self._carbon_request(cursor, stop, save)
             frames.append(frame)
+            if tolerate_gaps:
+                wanted = pd.date_range(cursor, stop, freq="30min", inclusive="left")
+                absent = wanted.difference(pd.DatetimeIndex(frame.timestamp))
+                if len(absent):
+                    repeat = self._carbon_request(absent[0], absent[-1] + step, save, may_be_empty=True)
+                    if repeat is not None:
+                        frames.append(repeat)
             cursor = stop
         result = pd.concat(frames).drop_duplicates("timestamp", keep="last").sort_values("timestamp")
         result = result[(result.timestamp >= start) & (result.timestamp < end)].reset_index(drop=True)
         expected = pd.date_range(start, end, freq="30min", inclusive="left")
-        if not pd.DatetimeIndex(result.timestamp).equals(expected):
+        held = pd.DatetimeIndex(result.timestamp)
+        if held.equals(expected):
+            return result, []
+        absent = expected.difference(held)
+        if not tolerate_gaps or not len(absent):
             raise DataQualityError("Source returned an incomplete requested carbon interval range")
-        return result
+        return result, interval_gaps(absent)
 
     def weather(self, start=None, end=None, save: bool = True) -> pd.DataFrame:
         archive = start is not None

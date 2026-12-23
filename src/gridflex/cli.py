@@ -20,7 +20,13 @@ from gridflex.data import (
 )
 from gridflex.features import forecast_features, series_from_frame, training_features
 from gridflex.model import load_bundle, predict_bundle, train
-from gridflex.monitoring import drift_report, maintenance_exit_code, maintenance_summary, performance_report
+from gridflex.monitoring import (
+    drift_report,
+    maintenance_exit_code,
+    maintenance_summary,
+    performance_report,
+    source_completeness,
+)
 from gridflex.service import ForecastService, forecast_payload
 from gridflex.storage import StorageUnavailable, atomic_text, read_json
 
@@ -115,6 +121,11 @@ def main():
         action="store_true",
         help="Report drift/performance warnings without failing a completed collection run; operational failures still fail",
     )
+    maintenance.add_argument(
+        "--advisory-source-gaps",
+        action="store_true",
+        help="Record half hours the carbon source does not hold and keep collecting; freshness, forecast issuance and malformed responses still fail",
+    )
     check = sub.add_parser("monitor")
     check.add_argument("--fail-on-alert", action="store_true")
     server = sub.add_parser("serve")
@@ -171,9 +182,13 @@ def main():
             raise SystemExit(2)
     elif args.command == "maintenance":
         now = pd.Timestamp.now(tz="UTC").floor("30min")
+        window_start = now - pd.Timedelta(days=30)
         source = Sources(settings)
         try:
-            carbon = source.carbon(now - pd.Timedelta(days=30), now)
+            if args.advisory_source_gaps:
+                carbon, gaps = source.carbon_with_gaps(window_start, now)
+            else:
+                carbon, gaps = source.carbon(window_start, now), []
             weather_error = None
             try:
                 weather = source.weather()
@@ -183,7 +198,10 @@ def main():
             save_silver(silver(carbon, weather), settings.data_dir)
         finally:
             source.close()
-        service = ForecastService(settings)
+        if args.advisory_source_gaps:
+            service = ForecastService(settings, allow_source_gaps=True)
+        else:
+            service = ForecastService(settings)
         forecast_error = None
         try:
             service.forecast("live")
@@ -200,13 +218,23 @@ def main():
             "status": "degraded" if weather_error else "ok",
             "error_type": weather_error,
         }
-        if weather_error or forecast_error:
+        result["source_completeness"] = source_completeness(gaps, window_start, now)
+        if weather_error or forecast_error or gaps:
             result["status"] = "alert"
-        exit_code = maintenance_exit_code(result, advisory_model_alerts=args.advisory_model_alerts)
+        exit_code = maintenance_exit_code(
+            result,
+            advisory_model_alerts=args.advisory_model_alerts,
+            advisory_source_gaps=args.advisory_source_gaps,
+        )
+        causes = []
+        if "alert" in (result["drift"]["status"], result["performance"]["status"]):
+            causes.append("model_alerts")
+        if gaps:
+            causes.append("source_gaps")
         result["execution_status"] = (
             "failed"
             if exit_code
-            else "completed_with_model_alerts"
+            else "completed_with_" + "_and_".join(causes)
             if result["status"] == "alert"
             else "completed"
         )
@@ -215,10 +243,19 @@ def main():
         if summary_path := os.getenv("GITHUB_STEP_SUMMARY"):
             with Path(summary_path).open("a", encoding="utf-8") as summary:
                 summary.write(maintenance_summary(result))
-        if result["execution_status"] == "completed_with_model_alerts":
+        if not exit_code and "model_alerts" in causes:
             notice = "Collection completed; model drift/performance alerts remain active. Review the monitoring report."
             if os.getenv("GITHUB_ACTIONS") == "true":
                 notice = "::warning title=Model monitoring requires review::" + notice
+            print(notice, file=sys.stderr)
+        if not exit_code and gaps:
+            notice = (
+                f"Collection completed; the carbon source held no rows for "
+                f"{result['source_completeness']['missing_intervals']} half hours between "
+                f"{gaps[0]['start']} and {gaps[-1]['end']}. The gaps are listed in the monitoring report."
+            )
+            if os.getenv("GITHUB_ACTIONS") == "true":
+                notice = "::warning title=Source data gap recorded::" + notice
             print(notice, file=sys.stderr)
         if exit_code:
             raise SystemExit(exit_code)
