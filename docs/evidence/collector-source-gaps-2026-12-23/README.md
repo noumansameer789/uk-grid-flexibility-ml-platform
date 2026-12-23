@@ -75,6 +75,10 @@ Four of the new tests run the real command against mocked HTTP sources and the c
 
 Not run locally: the Docker build and Terraform validation. CI runs them on the pull request.
 
+## Run on the pull request branch
+
+Run 178 of the collector was started by hand on the branch at commit `cd3da93`, at 01:09 on 23 December. It is the first run with the option. Its summary shows data freshness ok, forecast issuance degraded, weather ingestion ok, source completeness alert, drift alert and performance insufficient data. It lists the gap as 118 of 1440 half hours, from 2026-12-19T18:00 to 2026-12-22T05:00, and gives the reason for the missing forecast: "Insufficient recent history for an as-of forecast". It exited 2, as the replay did. Run 177, the last scheduled run without the option, exited 1 and wrote no summary.
+
 ## Open
 
-No collector run with the option has been observed on GitHub when this was written. Runs with origins from 25 December 18:30 to 29 December 07:00 are expected to fail because no forecast can be issued. If NESO fills the gap, the alert clears by itself: gaps are worked out afresh on every run and nothing about them is stored between runs. The model's dependence on values exactly one day and one week earlier is unchanged.
+No run with the option has issued a forecast yet. The first origin at which the model can is 07:30 on 23 December. Runs with origins from 25 December 18:30 to 29 December 07:00 are expected to fail because no forecast can be issued. If NESO fills the gap, the alert clears by itself: gaps are worked out afresh on every run and nothing about them is stored between runs. The model's dependence on values exactly one day and one week earlier is unchanged.
