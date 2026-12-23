@@ -18,8 +18,16 @@ log = logging.getLogger("gridflex")
 
 
 class ForecastService:
-    def __init__(self, settings: Settings, sources: Sources | None = None, clock=None):
+    def __init__(
+        self,
+        settings: Settings,
+        sources: Sources | None = None,
+        clock=None,
+        allow_source_gaps: bool = False,
+    ):
         self.settings = settings
+        # Collector opt-in. The API keeps the default: any absent half hour in the request fails.
+        self.allow_source_gaps = allow_source_gaps
         self.sources = sources or Sources(settings)
         self.bundle = load_bundle(settings.model_dir)
         self._cache = {}
@@ -62,7 +70,12 @@ class ForecastService:
             if self._failures.get("live", 0) > time.monotonic():
                 raise SourceUnavailable("Upstream retry cooldown is active")
             try:
-                carbon = self.sources.carbon(origin - pd.Timedelta(days=9), origin + pd.Timedelta(days=1))
+                start, end = origin - pd.Timedelta(days=9), origin + pd.Timedelta(days=1)
+                if self.allow_source_gaps:
+                    # An absent half hour is a missing observation, as a null actual already is.
+                    carbon, gaps = self.sources.carbon_with_gaps(start, end)
+                else:
+                    carbon, gaps = self.sources.carbon(start, end), []
                 features = forecast_features(series_from_frame(carbon), origin)
                 if self.bundle["card"]["data_kind"] != "real":
                     raise DataQualityError("Live forecasts require a model trained on real data")
@@ -74,6 +87,8 @@ class ForecastService:
                 if predictions.neso_forecast.isna().any():
                     raise DataQualityError("Incomplete official forecast horizon")
                 result = forecast_payload(predictions, "live", self.bundle["card"])
+                if gaps:
+                    result["source_gaps"] = gaps
                 result["retrieved_at"] = datetime.now(UTC).isoformat()
                 result["issued_at"] = self.clock().isoformat()
                 if self.clock() >= origin:
