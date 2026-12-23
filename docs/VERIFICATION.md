@@ -1,5 +1,9 @@
 # Verification record
 
+## 23 December 2026 update
+
+The scheduled collector failed on every run from 18 to 22 December (runs 164 to 177). NESO's history has no row for 118 half hours from 19 December 18:00 to 22 December 04:30, and from run 169 the collector stopped at the first absent half hour in its 30-day request. By the owner's decision the collector now records such gaps, reports them as an alert and keeps collecting. The default command, the API and the Azure job keep the strict request, and a run that issues no forecast still fails. A replay of the history NESO returned at 00:27 UTC stored 1,322 rows and recorded the gap. It issued no forecast, because the value one day before the model's latest input is inside the gap until origin 07:30. From origin 25 December 18:30 to 29 December 07:00 the values one week earlier are inside it, so those runs are expected to fail. No run with the option has been observed on GitHub yet. [Collector record](evidence/collector-source-gaps-2026-12-23/README.md)
+
 ## 22 December 2026 update
 
 Version 1.1.0 of the public demo was merged at `87904ab` and published by the owner that evening. It returned a 48-slot forecast through the gaps in NESO's history that had kept version 1.0.0 unavailable at almost every origin since 13 December. The site's address is now https://nouman-gridflex-gb.noumansameer987.chatgpt.site, and the address in the 12 October entry redirects to it. The health probe now uses the new address, with its assertions unchanged, because its `POST` request received HTTP 307 from the old one. The 14-day look-back has not been scored against outcomes. [Demo record](evidence/public-demo-2026-12-22/README.md)
