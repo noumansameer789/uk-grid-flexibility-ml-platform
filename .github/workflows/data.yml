@@ -34,7 +34,7 @@ jobs:
           key: gridflex-issued-${{ github.run_id }}
           restore-keys: gridflex-issued-
       - name: Collect data and report model warnings
-        run: gridflex maintenance --advisory-model-alerts
+        run: gridflex maintenance --advisory-model-alerts --advisory-source-gaps
       - name: Preserve issued forecasts for delayed-label scoring
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
